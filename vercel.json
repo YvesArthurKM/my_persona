@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p vercel-static",
+  "outputDirectory": "vercel-static",
+  "functions": {
+    "api/cora.mjs": {
+      "includeFiles": "{index.html,usage.html,page.js,styles.css,usage.js}"
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/cora?coraRoute=/" },
+    { "source": "/styles.css", "destination": "/api/cora?coraRoute=/styles.css" },
+    { "source": "/page.js", "destination": "/api/cora?coraRoute=/page.js" },
+    { "source": "/usage.js", "destination": "/api/cora?coraRoute=/usage.js" },
+    { "source": "/usage", "destination": "/api/cora?coraRoute=/usage" },
+    { "source": "/api/usage", "destination": "/api/cora?coraRoute=/api/usage" },
+    { "source": "/api/nuance-token", "destination": "/api/cora?coraRoute=/api/nuance-token" },
+    { "source": "/api/tools", "destination": "/api/cora?coraRoute=/api/tools" }
+  ]
+}

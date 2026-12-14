@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#071719" />
+    <title>Owner usage | CoralPulse Initiative</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/"><span class="brand-mark" aria-hidden="true"></span> CoralPulse Initiative</a>
+      <a class="nav-link" href="/">Back to Cora</a>
+    </header>
+    <main class="dashboard">
+      <header class="intro">
+        <h1>Nuance usage<span>.</span></h1>
+        <p>Organization credits, active conversations, and account limits.</p>
+      </header>
+      <div class="dashboard-toolbar">
+        <p id="usage-status" role="status">Loading usage…</p>
+        <button type="button" class="secondary" id="refresh">Refresh</button>
+      </div>
+      <dl class="usage-grid" id="usage-grid" hidden>
+        <div><dt>Available credits</dt><dd id="available"></dd></div>
+        <div><dt>Used today (UTC)</dt><dd id="used"></dd></div>
+        <div><dt>Remaining today (UTC)</dt><dd id="remaining"></dd></div>
+        <div><dt>Additional credit balance</dt><dd id="balance"></dd></div>
+        <div><dt>Active / concurrent limit</dt><dd id="active"></dd></div>
+        <div><dt>Daily credit limit</dt><dd id="daily"></dd></div>
+        <div><dt>Hourly conversation limit</dt><dd id="hourly"></dd></div>
+        <div><dt>API key limit</dt><dd id="keys"></dd></div>
+        <div><dt>Daily credits renew (UTC)</dt><dd id="renews"></dd></div>
+      </dl>
+    </main>
+    <script type="module" src="/usage.js"></script>
+  </body>
+</html>

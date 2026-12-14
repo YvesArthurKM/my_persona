@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#071719" />
+    <title>Cora | CoralPulse Initiative</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="importmap">
+      { "imports": { "@nuancelabs/js-sdk": "https://esm.sh/@nuancelabs/js-sdk@0.40.0" } }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/" aria-label="CoralPulse Initiative home">
+        <span class="brand-mark" aria-hidden="true"></span> CoralPulse Initiative
+      </a>
+      <a class="nav-link" href="/usage">Owner usage <span aria-hidden="true">↗</span></a>
+    </header>
+    <main class="conversation">
+      <header class="intro">
+        <p class="eyebrow">Marine biology · AI persona</p>
+        <h1>Meet Cora<span>.</span></h1>
+        <p>Explore ocean life with a fictional marine biologist.</p>
+      </header>
+
+      <section class="studio" aria-label="Conversation with Cora">
+        <div class="stage" id="stage">
+          <div class="stage-backdrop" aria-hidden="true"></div>
+          <video id="avatar-video" autoplay playsinline muted aria-label="Cora's live video"></video>
+          <audio id="avatar-audio" autoplay></audio>
+          <div class="stage-label"><span aria-hidden="true"></span> AI-generated persona</div>
+          <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:MBNMS_-_kelp_forest_(28127778655).jpg">Kelp forest · Chad King / NOAA</a>
+        </div>
+        <div class="call-bar">
+          <div class="call-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div>
+              <p id="status" role="status">Loading conversation…</p>
+              <p class="call-caption" id="camera-status" aria-live="polite">Your browser controls camera access.</p>
+            </div>
+          </div>
+          <div class="call-actions">
+            <button type="button" id="start" disabled>Talk to Cora <span aria-hidden="true">↗</span></button>
+            <button type="button" id="camera-toggle" class="secondary" hidden>Turn camera on</button>
+            <button type="button" id="hang-up" class="secondary" hidden>End conversation</button>
+          </div>
+        </div>
+      </section>
+
+      <details class="transcript" id="transcript-panel" hidden>
+        <summary>Cora’s transcript</summary>
+        <div id="transcript"></div>
+      </details>
+    </main>
+    <footer class="site-footer">
+      <span>CoralPulse Initiative is a fictional company.</span>
+      <a href="https://findahelpline.com/">Find crisis support</a>
+    </footer>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>
