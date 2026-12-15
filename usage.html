@@ -13,6 +13,15 @@
       <a class="nav-link" href="/">Back to Cora</a>
     </header>
     <main class="dashboard">
+      <section id="tester-invites" hidden>
+        <h2>Tester invites</h2>
+        <p>Generate one personal link per tester. Each link has its own tester ID and expires after seven days.</p>
+        <button type="button" id="create-tester-invite">Generate tester link</button>
+        <p id="tester-invite-status" role="status"></p>
+        <label id="tester-invite-output" hidden>Personal invite link
+          <input type="text" id="tester-invite-link" readonly size="40">
+        </label>
+      </section>
       <header class="intro">
         <h1>Nuance usage<span>.</span></h1>
         <p>Organization credits, active conversations, and account limits.</p>

@@ -52,6 +52,22 @@
     {
       "source": "/api/support/tools",
       "destination": "/api/cora?coraRoute=/api/support/tools"
+    },
+    {
+      "source": "/testers",
+      "destination": "/api/cora?coraRoute=/testers"
+    },
+    {
+      "source": "/api/testers/invite",
+      "destination": "/api/cora?coraRoute=/api/testers/invite"
+    },
+    {
+      "source": "/api/testers/token",
+      "destination": "/api/cora?coraRoute=/api/testers/token"
+    },
+    {
+      "source": "/api/testers/tools",
+      "destination": "/api/cora?coraRoute=/api/testers/tools"
     }
   ]
 }

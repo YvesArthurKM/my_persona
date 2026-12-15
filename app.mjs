@@ -4,6 +4,7 @@ import { SYSTEM_PROMPT, TOOL_INSTRUCTIONS } from "./prompts.js";
 import { GET_MARINE_CONDITIONS, getMarineConditions } from "./tools/weather.js";
 import { LOOKUP_MARINE_TAXON, lookupMarineTaxon } from "./tools/taxonomy.js";
 import { SUPPORT_PROMPT, SUPPORT_TOOL_INSTRUCTIONS } from "./help/prompts.js";
+import { createTesterInvite, getTesterId } from "./help/tester-invites.mjs";
 import { SEARCH_PFLEGEWAECHTER_HELP, searchPflegewaechterHelp } from "./tools/help.js";
 
 const NUANCE_API = (process.env.NUANCE_API_URL || "https://api.nuancelabs.ai").replace(/\/+$/, "");
@@ -155,14 +156,34 @@ export async function handleRequest(request, response, { hosted = false, path } 
   const credentials = linaOnly ? "LINA" : "CORA";
   const ownerPassword = process.env[`${credentials}_OWNER_PASSWORD`];
   const owner = isAuthorized(request, "owner", ownerPassword);
+  const testerPage = url === "/testers";
+  const testerToken = url === "/api/testers/token";
+  const testerTools = url === "/api/testers/tools";
+  const createInvite = url === "/api/testers/invite";
+  if (!linaOnly && (testerPage || testerToken || testerTools || createInvite)) {
+    return response.writeHead(404).end("Page not found");
+  }
+
   const usageRoute = method === "GET" && (url === "/usage" || url === "/api/usage");
-  const support = ["/support", "/api/support/token", "/api/support/tools"].includes(url);
-  const tokenRoute = url === "/api/nuance-token" || url === "/api/support/token";
-  const toolRoute = url === "/api/tools" || url === "/api/support/tools";
+  const support = testerToken || testerTools || ["/support", "/api/support/token", "/api/support/tools"].includes(url);
+  const tokenRoute = testerToken || url === "/api/nuance-token" || url === "/api/support/token";
+  const toolRoute = testerTools || url === "/api/tools" || url === "/api/support/tools";
   const demoRoute = (method === "GET" && (url === "/" || url === "/support")) ||
-    (method === "POST" && (tokenRoute || toolRoute));
+    (method === "POST" && !testerToken && !testerTools && (tokenRoute || toolRoute));
 
   try {
+    if (method === "POST" && createInvite) {
+      if (!ownerPassword) return response.writeHead(503).end("Owner access is disabled.");
+      if (!owner) return requireSignIn(response, "Owner sign-in required.", linaOnly);
+      const invite = createTesterInvite(ownerPassword);
+      return invite ? json(response, 201, invite) : json(response, 503, { code: "invites_unavailable" });
+    }
+    const testerId = method === "POST" && (testerToken || testerTools)
+      ? getTesterId(headers.authorization, ownerPassword)
+      : null;
+    if (method === "POST" && (testerToken || testerTools) && !testerId) {
+      return json(response, 401, { code: "tester_invite_required" });
+    }
     if (hosted && demoRoute && !owner) {
       const demoPassword = process.env[`${credentials}_DEMO_PASSWORD`];
       if (!demoPassword && !ownerPassword) return response.writeHead(503).end("Demo access is disabled.");
@@ -182,16 +203,26 @@ export async function handleRequest(request, response, { hosted = false, path } 
     if (method === "POST" && tokenRoute) {
       const prefix = support ? "pflegewaechter-support" : "cora";
       const role = hosted ? (owner ? "owner" : "demo") : "local-user";
-      return json(response, 200, { token: await mintNuanceLiveToken(`${prefix}-${role}`, persona) });
+      return json(response, 200, { token: await mintNuanceLiveToken(testerId ?? `${prefix}-${role}`, persona) });
     }
     if (method === "POST" && toolRoute) return await runTool(request, response, persona.tools);
 
-    const file = FILES.get(url);
+    const file = FILES.get(testerPage ? "/support" : url);
     if (method === "GET" && file) {
       const [filename, contentType] = file;
       let body = await readFile(new URL(filename, import.meta.url));
-      if (linaOnly && url === "/support") {
+      if (linaOnly && (url === "/support" || testerPage)) {
         body = body.toString().replace(/^[^\S\r\n]*<a class="nav-link" href="\/">Cora demo<\/a>\r?\n/m, "");
+        if (testerPage) {
+          response.setHeader("Referrer-Policy", "no-referrer");
+          body = body.replace('href="/support">Pflegewächter', 'href="/testers">Pflegewächter');
+        }
+      }
+      if (linaOnly && url === "/usage") {
+        body = body.toString()
+          .replace('<section id="tester-invites" hidden>', '<section id="tester-invites">')
+          .replaceAll("CoralPulse Initiative", "Lina Support")
+          .replace("Back to Cora", "Back to Lina");
       }
       return response.writeHead(200, { "Content-Type": contentType }).end(body);
     }

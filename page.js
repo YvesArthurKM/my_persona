@@ -11,9 +11,25 @@ const cameraStatus = document.querySelector("#camera-status");
 const supportSources = document.querySelector("#support-sources");
 const sourceLinks = document.querySelector("#source-links");
 const isSupport = document.body.classList.contains("support-demo");
+const isTester = isSupport && ["/testers", "/testers/"].includes(window.location.pathname);
 const personaName = isSupport ? "Lina" : "Cora";
-const tokenEndpoint = isSupport ? "/api/support/token" : "/api/nuance-token";
-const toolEndpoint = isSupport ? "/api/support/tools" : "/api/tools";
+const tokenEndpoint = isTester ? "/api/testers/token" : isSupport ? "/api/support/token" : "/api/nuance-token";
+const toolEndpoint = isTester ? "/api/testers/tools" : isSupport ? "/api/support/tools" : "/api/tools";
+const testerInvite = isTester ? loadTesterInvite() : null;
+const testerHeaders = testerInvite ? { Authorization: `Bearer ${testerInvite}` } : {};
+
+function loadTesterInvite() {
+  const invite = window.location.hash.slice(1);
+  try {
+    if (invite) {
+      sessionStorage.setItem("lina-tester-invite", invite);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    return invite || sessionStorage.getItem("lina-tester-invite");
+  } catch {
+    return invite;
+  }
+}
 
 function showSupportSources({ sources, help_url: helpUrl }) {
   if (!sourceLinks) return;
@@ -46,6 +62,7 @@ function connectionErrorMessage(error) {
     policy_curfew: "Nuance has temporarily paused access for this user.",
     credits_spent: "Nuance credits are exhausted.",
     concurrency_limit: "Another voice call is already active.",
+    tester_invite_required: "Your tester link is missing or expired. Ask the owner for a new one.",
   };
   if (Object.hasOwn(messages, error?.code)) return messages[error.code];
   if (error?.status === 403) return error.code === "demo_origin_refused"
@@ -60,7 +77,7 @@ async function runTool(call) {
   try {
     const response = await fetch(toolEndpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...testerHeaders },
       body: JSON.stringify({ name: call.name, arguments: call.arguments ?? {} }),
       signal: AbortSignal.timeout(9000),
     });
@@ -80,7 +97,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     // Request the camera separately so denying access still leaves a voice call.
     mediaDevices: { cameraEnabled: false },
     token: async () => {
-      const response = await fetch(tokenEndpoint, { method: "POST" });
+      const response = await fetch(tokenEndpoint, { method: "POST", headers: testerHeaders });
       if (!response.ok) {
         const { code } = await response.json().catch(() => ({}));
         throw Object.assign(new Error("Could not get a session token"), {
@@ -266,6 +283,10 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
   setStatus("Ready to talk");
 }
 
-import("@nuancelabs/js-sdk").then(setupConversation).catch(() => {
-  setStatus("The conversation service couldn’t load. Refresh to try again.");
-});
+if (isTester && !testerInvite) {
+  setStatus("Open the personal invite link from the owner to test Lina.");
+} else {
+  import("@nuancelabs/js-sdk").then(setupConversation).catch(() => {
+    setStatus("The conversation service couldn’t load. Refresh to try again.");
+  });
+}

@@ -40,3 +40,31 @@ async function loadUsage() {
 
 refresh.addEventListener("click", loadUsage);
 void loadUsage();
+
+const invitePanel = document.querySelector("#tester-invites");
+if (!invitePanel.hidden) {
+  const button = document.querySelector("#create-tester-invite");
+  const status = document.querySelector("#tester-invite-status");
+  const output = document.querySelector("#tester-invite-output");
+  const link = document.querySelector("#tester-invite-link");
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    output.hidden = true;
+    status.textContent = "Generating a tester link…";
+    try {
+      const response = await fetch("/api/testers/invite", { method: "POST" });
+      if (!response.ok) throw new Error("Invite request failed");
+      const invite = await response.json();
+      link.value = new URL(invite.path, window.location.origin).href;
+      output.hidden = false;
+      link.focus();
+      link.select();
+      status.textContent = "Copy this link and share it privately with one tester.";
+    } catch {
+      status.textContent = "Couldn’t generate a tester link. Check owner access and try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
