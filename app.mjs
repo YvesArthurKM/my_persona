@@ -68,8 +68,8 @@ export async function mintNuanceLiveToken(endUserId, persona = PERSONAS.cora) {
     }),
   });
   if (!response.ok) {
-    const { error } = await response.json().catch(() => ({}));
-    throw new NuanceTokenError(response.status, error?.code);
+    const info = await response.json().catch(() => null);
+    throw new NuanceTokenError(response.status, info?.error?.code ?? info?.code);
   }
   const { token, warnings } = await response.json();
   if (Array.isArray(warnings) && warnings.length) {

@@ -41,7 +41,7 @@ function connectionErrorMessage(error) {
   const messages = {
     legal_blocked: "Nuance Live is unavailable in your region.",
     legal_required: "Nuance denied access. Ask the API account owner to check account eligibility and agreements.",
-    api_not_open: "Nuance API access is unavailable for this account.",
+    api_not_open: "Nuance Live is temporarily paused. Check the Nuance platform for updates.",
     organization_paused: "Nuance has paused this organization’s access.",
     policy_curfew: "Nuance has temporarily paused access for this user.",
     credits_spent: "Nuance credits are exhausted.",
