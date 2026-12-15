@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { SYSTEM_PROMPT, TOOL_INSTRUCTIONS } from "./prompts.js";
 import { GET_MARINE_CONDITIONS, getMarineConditions } from "./tools/weather.js";
 import { LOOKUP_MARINE_TAXON, lookupMarineTaxon } from "./tools/taxonomy.js";
+import { SUPPORT_PROMPT, SUPPORT_TOOL_INSTRUCTIONS } from "./help/prompts.js";
+import { SEARCH_PFLEGEWAECHTER_HELP, searchPflegewaechterHelp } from "./tools/help.js";
 
 const NUANCE_API = (process.env.NUANCE_API_URL || "https://api.nuancelabs.ai").replace(/\/+$/, "");
 
@@ -11,8 +13,21 @@ const TOOLS = new Map([
   [LOOKUP_MARINE_TAXON.name, { definition: LOOKUP_MARINE_TAXON, run: lookupMarineTaxon }],
 ]);
 
+const SUPPORT_TOOLS = new Map([
+  [SEARCH_PFLEGEWAECHTER_HELP.name, {
+    definition: SEARCH_PFLEGEWAECHTER_HELP,
+    run: searchPflegewaechterHelp,
+  }],
+]);
+
+const PERSONAS = {
+  cora: { id: "mira", prompt: SYSTEM_PROMPT, instructions: TOOL_INSTRUCTIONS, tools: TOOLS, camera: true },
+  support: { id: "mira", prompt: SUPPORT_PROMPT, instructions: SUPPORT_TOOL_INSTRUCTIONS, tools: SUPPORT_TOOLS, camera: false },
+};
+
 const FILES = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/support", ["support.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/page.js", ["page.js", "text/javascript; charset=utf-8"]],
   ["/usage", ["usage.html", "text/html; charset=utf-8"]],
@@ -30,20 +45,20 @@ function nuanceRequest(path, options = {}) {
   });
 }
 
-export async function mintNuanceLiveToken(endUserId) {
+export async function mintNuanceLiveToken(endUserId, persona = PERSONAS.cora) {
   const response = await nuanceRequest("/session-tokens", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      personality: { persona_id: "mira", system_prompt: SYSTEM_PROMPT },
+      personality: { persona_id: persona.id, system_prompt: persona.prompt },
       interface_setup: {
-        video: { input: { camera: true } },
+        video: { input: { camera: persona.camera } },
         delegation: {
           type: "responses",
           responses: {
             model: "default",
-            instructions: TOOL_INSTRUCTIONS,
-            tools: Array.from(TOOLS.values(), ({ definition }) => definition),
+            instructions: persona.instructions,
+            tools: Array.from(persona.tools.values(), ({ definition }) => definition),
           },
         },
         runtime_tools: { end_call: true },
@@ -54,7 +69,7 @@ export async function mintNuanceLiveToken(endUserId) {
   if (!response.ok) throw new Error(`Nuance token request returned ${response.status}`);
   const { token, warnings } = await response.json();
   if (Array.isArray(warnings) && warnings.length) {
-    console.warn(`Nuance returned ${warnings.length} session configuration warning(s).`);
+    console.warn("Nuance session configuration warnings:", warnings);
   }
   if (typeof token !== "string" || !token.trim()) throw new Error("Nuance returned no session token");
   return token;
@@ -72,7 +87,7 @@ function json(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-async function runTool(request, response) {
+async function runTool(request, response, tools) {
   if (request.headers["content-type"]?.split(";")[0] !== "application/json") {
     return json(response, 415, { error: { message: "Tool requests must use JSON." } });
   }
@@ -92,7 +107,7 @@ async function runTool(request, response) {
   } catch {
     return json(response, 400, { error: { message: "Invalid tool request." } });
   }
-  const tool = TOOLS.get(call?.name);
+  const tool = tools.get(call?.name);
   if (!tool || !call.arguments || typeof call.arguments !== "object" || Array.isArray(call.arguments)) {
     return json(response, 400, { error: { message: "Unknown tool or invalid arguments." } });
   }
@@ -120,8 +135,11 @@ export async function handleRequest(request, response, { hosted = false, path } 
   const ownerPassword = process.env.CORA_OWNER_PASSWORD;
   const owner = isAuthorized(request, "owner", ownerPassword);
   const usageRoute = method === "GET" && (url === "/usage" || url === "/api/usage");
-  const demoRoute = (method === "GET" && url === "/") ||
-    (method === "POST" && ["/api/nuance-token", "/api/tools"].includes(url));
+  const support = ["/support", "/api/support/token", "/api/support/tools"].includes(url);
+  const tokenRoute = url === "/api/nuance-token" || url === "/api/support/token";
+  const toolRoute = url === "/api/tools" || url === "/api/support/tools";
+  const demoRoute = (method === "GET" && (url === "/" || url === "/support")) ||
+    (method === "POST" && (tokenRoute || toolRoute));
 
   try {
     if (hosted && demoRoute && !owner) {
@@ -139,10 +157,13 @@ export async function handleRequest(request, response, { hosted = false, path } 
       }
     }
 
-    if (method === "POST" && url === "/api/nuance-token") {
-      return json(response, 200, { token: await mintNuanceLiveToken(hosted ? (owner ? "cora-owner" : "cora-demo") : "cora-local-user") });
+    const persona = support ? PERSONAS.support : PERSONAS.cora;
+    if (method === "POST" && tokenRoute) {
+      const prefix = support ? "pflegewaechter-support" : "cora";
+      const role = hosted ? (owner ? "owner" : "demo") : "local-user";
+      return json(response, 200, { token: await mintNuanceLiveToken(`${prefix}-${role}`, persona) });
     }
-    if (method === "POST" && url === "/api/tools") return await runTool(request, response);
+    if (method === "POST" && toolRoute) return await runTool(request, response, persona.tools);
 
     const file = FILES.get(url);
     if (method === "GET" && file) {
@@ -153,10 +174,10 @@ export async function handleRequest(request, response, { hosted = false, path } 
     return response.writeHead(404).end("Page not found");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Request failed");
-    if (url === "/api/tools") {
+    if (toolRoute) {
       return json(response, 502, { error: { message: "The data source is unavailable right now." } });
     }
-    return response.writeHead(502).end(url === "/api/nuance-token"
+    return response.writeHead(502).end(tokenRoute
       ? "Couldn't start the conversation. Check the server configuration and try again."
       : "Couldn't load this resource. Try again shortly.");
   }

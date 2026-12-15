@@ -173,3 +173,11 @@ summary { cursor: pointer; }
   .call-bar { flex-wrap: wrap; }
   .site-footer { align-items: flex-start; }
 }
+
+.header-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem 1rem; }
+.support-demo .stage-backdrop {
+  background: radial-gradient(ellipse at 35% 15%, #356c63, #173d3b 55%, #081c20);
+}
+.support-note { color: var(--muted); font-size: .85rem; }
+#support-sources h2 { margin: 0; font: inherit; font-weight: 650; }
+#source-links { margin: .5rem 0 0; padding-inline-start: 1.25rem; }

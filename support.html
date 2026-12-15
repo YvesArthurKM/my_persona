@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#071719" />
+    <title>Lina | Pflegewächter Support Demo</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="importmap">
+      { "imports": { "@nuancelabs/js-sdk": "https://esm.sh/@nuancelabs/js-sdk@0.40.0" } }
+    </script>
+  </head>
+  <body class="support-demo">
+    <header class="site-header">
+      <a class="wordmark" href="/support">Pflegewächter</a>
+      <nav class="header-links" aria-label="Demo navigation">
+        <a class="nav-link" href="/">Cora demo</a>
+        <a class="nav-link" href="https://pflegewaechter.de/hilfe/" lang="de">Hilfe &amp; Kontakt</a>
+      </nav>
+    </header>
+    <main class="conversation">
+      <header class="intro">
+        <h1>Meet Lina<span>.</span></h1>
+        <p>Ask the Pflegewächter AI assistant about your account, care grades, objections, membership or coaching.</p>
+      </header>
+      <section class="studio" aria-label="Conversation with Lina">
+        <div class="stage" id="stage">
+          <div class="stage-backdrop" aria-hidden="true"></div>
+          <video id="avatar-video" autoplay playsinline muted aria-label="Lina’s live video"></video>
+          <audio id="avatar-audio" autoplay></audio>
+          <div class="stage-label"><span aria-hidden="true"></span> AI support demo</div>
+        </div>
+        <div class="call-bar">
+          <div class="call-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div>
+              <p id="status" role="status">Loading conversation…</p>
+              <p class="call-caption" id="camera-status">English only · Microphone required</p>
+            </div>
+          </div>
+          <div class="call-actions">
+            <button type="button" id="start" disabled>Talk to Lina</button>
+            <button type="button" id="hang-up" class="secondary" hidden>End conversation</button>
+          </div>
+        </div>
+      </section>
+      <p class="support-note">Keep case numbers, passwords and medical details out of this demo.</p>
+      <section class="transcript" id="support-sources" aria-label="Help articles in German" aria-live="polite" hidden>
+        <h2>Help articles in German</h2>
+        <ul id="source-links"></ul>
+      </section>
+      <details class="transcript" id="transcript-panel" hidden>
+        <summary>Lina’s transcript</summary>
+        <div id="transcript"></div>
+      </details>
+    </main>
+    <footer class="site-footer">
+      <span>For individual cases, contact the support team.</span>
+      <a href="https://pflegewaechter.de/hilfe/">Contact Pflegewächter</a>
+    </footer>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>

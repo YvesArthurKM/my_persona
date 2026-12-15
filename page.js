@@ -8,6 +8,30 @@ const start = document.querySelector("#start");
 const hangUp = document.querySelector("#hang-up");
 const cameraToggle = document.querySelector("#camera-toggle");
 const cameraStatus = document.querySelector("#camera-status");
+const supportSources = document.querySelector("#support-sources");
+const sourceLinks = document.querySelector("#source-links");
+const isSupport = document.body.classList.contains("support-demo");
+const personaName = isSupport ? "Lina" : "Cora";
+const tokenEndpoint = isSupport ? "/api/support/token" : "/api/nuance-token";
+const toolEndpoint = isSupport ? "/api/support/tools" : "/api/tools";
+
+function showSupportSources({ sources, help_url: helpUrl }) {
+  if (!sourceLinks) return;
+  const links = sources?.length ? sources : [{
+    title: "Hilfe & Kontakt", url: helpUrl ?? "https://pflegewaechter.de/hilfe/",
+  }];
+  sourceLinks.replaceChildren();
+  for (const { title, url } of links) {
+    if (!url.startsWith("https://pflegewaechter.de/hilfe/")) continue;
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = title;
+    const item = document.createElement("li");
+    item.append(link);
+    sourceLinks.append(item);
+  }
+  supportSources.hidden = !sourceLinks.childElementCount;
+}
 
 function setStatus(message) {
   status.textContent = message;
@@ -15,13 +39,17 @@ function setStatus(message) {
 
 async function runTool(call) {
   try {
-    const response = await fetch("/api/tools", {
+    const response = await fetch(toolEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: call.name, arguments: call.arguments ?? {} }),
       signal: AbortSignal.timeout(9000),
     });
-    return await response.json();
+    const result = await response.json();
+    if (isSupport && !result?.error && (!Array.isArray(result?.results) || !Array.isArray(result?.sources))) {
+      throw new Error("Unexpected Help Center response");
+    }
+    return result;
   } catch {
     return { error: { message: "The lookup is unavailable right now." } };
   }
@@ -29,10 +57,11 @@ async function runTool(call) {
 
 function setupConversation({ createNuanceConversation, MediaAccessError }) {
   const conversation = createNuanceConversation({
+    maxSessionSeconds: 10 * 60,
     // Request the camera separately so denying access still leaves a voice call.
     mediaDevices: { cameraEnabled: false },
     token: async () => {
-      const response = await fetch("/api/nuance-token", { method: "POST" });
+      const response = await fetch(tokenEndpoint, { method: "POST" });
       if (!response.ok) throw new Error(await response.text());
       return (await response.json()).token;
     },
@@ -49,7 +78,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
   }
 
   function syncCamera() {
-    if (!inCall || cameraToggle.hidden) return;
+    if (!inCall || !cameraToggle || cameraToggle.hidden) return;
     const enabled = cameraIsOn();
     cameraToggle.textContent = enabled ? "Turn camera off" : "Turn camera on";
     cameraStatus.textContent = enabled ? "Camera on" : "Camera off";
@@ -82,8 +111,10 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     audio.srcObject = null;
     stage.classList.remove("is-live");
     hangUp.hidden = true;
-    cameraToggle.hidden = true;
-    cameraStatus.textContent = "Your browser controls camera access.";
+    if (cameraToggle) {
+      cameraToggle.hidden = true;
+      cameraStatus.textContent = "Your browser controls camera access.";
+    }
     start.hidden = false;
     start.disabled = restartBlocked;
   }
@@ -93,7 +124,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
       const labels = { connecting: "Connecting…", queued: "Waiting for an available session…", connected: "Connected" };
       if (labels[event.state]) setStatus(labels[event.state]);
     }
-    if (event.type === "avatar-preparing" && !ended) setStatus("Cora is getting ready…");
+    if (event.type === "avatar-preparing" && !ended) setStatus(`${personaName} is getting ready…`);
     if (event.type === "join-slow" && !ended) setStatus("Still connecting…");
     if (event.type === "tracks-changed" && inCall) {
       conversation.avatar.videoTrack?.attach(video);
@@ -102,14 +133,16 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     if (event.type === "camera-changed" || event.type === "tracks-changed") syncCamera();
     if (event.type === "avatar-presented" && inCall) {
       stage.classList.add("is-live");
-      setStatus("Cora is live");
+      setStatus(`${personaName} is live`);
       try {
         await conversation.sendInterfaceEvent({
           type: "response.create",
-          response: { instructions: "Briefly introduce yourself as Cora, then invite the user to ask about the ocean." },
+          response: { instructions: isSupport
+            ? "Briefly introduce yourself as Lina from Pflegewaechter. Say the company name PFLEY-guh-vekh-ter, then ask how you can help in English."
+            : "Briefly introduce yourself as Cora, then invite the user to ask about the ocean." },
         });
       } catch {
-        if (inCall) setStatus("Cora is live. You can say hello.");
+        if (inCall) setStatus(`${personaName} is live. You can say hello.`);
       }
     }
     if (event.type === "session-ended") {
@@ -132,11 +165,25 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
   });
 
   conversation.onToolCall(async (call) => {
+    const activeCall = callNumber;
+    if (isSupport) setStatus("Searching the Help Center…");
     const result = await runTool(call);
+    if (!inCall || activeCall !== callNumber) return;
+
+    // German titles are displayed in the browser. Give Nuance the English answer
+    // and whether the page has matching links, so it can describe that next step.
+    let output = result;
+    if (isSupport) {
+      showSupportSources(result);
+      setStatus(result.error ? "Help Center lookup unavailable" : "Lina is live");
+      if (!result.error) {
+        output = { results: result.results, article_links_shown: result.sources.length > 0 };
+      }
+    }
     try {
-      await conversation.sendToolResult(call.callId, result);
+      await conversation.sendToolResult(call.callId, output);
     } catch {
-      if (inCall) setStatus("Cora couldn’t receive the lookup result.");
+      if (inCall) setStatus(`${personaName} couldn’t receive the lookup result.`);
     }
   });
 
@@ -150,11 +197,15 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     hangUp.disabled = true;
     transcript.replaceChildren();
     transcriptPanel.hidden = true;
+    if (supportSources) {
+      sourceLinks.replaceChildren();
+      supportSources.hidden = true;
+    }
     turn = undefined;
     setStatus("Connecting…");
     try {
       await conversation.connect();
-      if (inCall) {
+      if (inCall && !isSupport) {
         cameraToggle.hidden = false;
         void setCamera(true);
       }
@@ -162,7 +213,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
       resetCall();
       if (!ended) {
         setStatus(error instanceof MediaAccessError
-          ? "Allow microphone access to talk to Cora."
+          ? `Allow microphone access to talk to ${personaName}.`
           : "Couldn’t connect. Please try again.");
       }
     } finally {
@@ -170,7 +221,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     }
   });
 
-  cameraToggle.addEventListener("click", () => {
+  cameraToggle?.addEventListener("click", () => {
     void setCamera(!cameraIsOn());
   });
 

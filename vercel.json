@@ -5,7 +5,7 @@
   "outputDirectory": "vercel-static",
   "functions": {
     "api/cora.mjs": {
-      "includeFiles": "{index.html,usage.html,page.js,styles.css,usage.js}"
+      "includeFiles": "{index.html,support.html,usage.html,page.js,styles.css,usage.js}"
     }
   },
   "rewrites": [
@@ -40,6 +40,18 @@
     {
       "source": "/api/tools",
       "destination": "/api/cora?coraRoute=/api/tools"
+    },
+    {
+      "source": "/support",
+      "destination": "/api/cora?coraRoute=/support"
+    },
+    {
+      "source": "/api/support/token",
+      "destination": "/api/cora?coraRoute=/api/support/token"
+    },
+    {
+      "source": "/api/support/tools",
+      "destination": "/api/cora?coraRoute=/api/support/tools"
     }
   ]
 }
