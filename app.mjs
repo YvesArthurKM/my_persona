@@ -35,8 +35,9 @@ const FILES = new Map([
 ]);
 
 function nuanceRequest(path, options = {}) {
-  const apiKey = process.env.NUANCE_API_KEY?.trim();
-  if (!apiKey) throw new Error("NUANCE_API_KEY is not set");
+  const keyName = process.env.PERSONA_MODE === "lina" ? "LINA_NUANCE_API_KEY" : "NUANCE_API_KEY";
+  const apiKey = process.env[keyName]?.trim();
+  if (!apiKey) throw new Error(`${keyName} is not set`);
   return fetch(`${NUANCE_API}${path}`, {
     ...options,
     headers: { ...options.headers, Authorization: `Bearer ${apiKey}` },
@@ -66,7 +67,10 @@ export async function mintNuanceLiveToken(endUserId, persona = PERSONAS.cora) {
       end_user_id: endUserId,
     }),
   });
-  if (!response.ok) throw new Error(`Nuance token request returned ${response.status}`);
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({}));
+    throw new NuanceTokenError(response.status, error?.code);
+  }
   const { token, warnings } = await response.json();
   if (Array.isArray(warnings) && warnings.length) {
     console.warn("Nuance session configuration warnings:", warnings);
@@ -114,9 +118,19 @@ async function runTool(request, response, tools) {
   return json(response, 200, await tool.run(call.arguments));
 }
 
-function requireSignIn(response, message) {
+class NuanceTokenError extends Error {
+  constructor(status, code) {
+    const reason = typeof code === "string" && /^[a-z_]{1,50}$/.test(code) ? code : undefined;
+    super(`Nuance token request returned ${status}${reason ? ` (${reason})` : ""}`);
+    this.status = status;
+    this.code = reason;
+  }
+}
+
+function requireSignIn(response, message, linaOnly) {
+  const realm = linaOnly ? "Lina Support" : "CoralPulse";
   return response.writeHead(401, {
-    "WWW-Authenticate": 'Basic realm="CoralPulse", charset="UTF-8"',
+    "WWW-Authenticate": `Basic realm="${realm}", charset="UTF-8"`,
   }).end(message);
 }
 
@@ -124,7 +138,9 @@ export async function handleRequest(request, response, { hosted = false, path } 
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Cache-Control", "no-store");
   const { method, headers } = request;
-  const url = path ?? new URL(request.url, "http://localhost").pathname;
+  const route = path ?? new URL(request.url, "http://localhost").pathname;
+  const linaOnly = process.env.PERSONA_MODE === "lina";
+  const url = linaOnly && route === "/" ? "/support" : route;
   const host = headers.host ?? "";
   const protocol = hosted ? "https" : "http";
   if ((!hosted && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) ||
@@ -132,7 +148,12 @@ export async function handleRequest(request, response, { hosted = false, path } 
     return response.writeHead(403).end("Invalid request origin.");
   }
 
-  const ownerPassword = process.env.CORA_OWNER_PASSWORD;
+  if (linaOnly && ["/api/nuance-token", "/api/tools"].includes(url)) {
+    return response.writeHead(404).end("Page not found");
+  }
+
+  const credentials = linaOnly ? "LINA" : "CORA";
+  const ownerPassword = process.env[`${credentials}_OWNER_PASSWORD`];
   const owner = isAuthorized(request, "owner", ownerPassword);
   const usageRoute = method === "GET" && (url === "/usage" || url === "/api/usage");
   const support = ["/support", "/api/support/token", "/api/support/tools"].includes(url);
@@ -143,13 +164,13 @@ export async function handleRequest(request, response, { hosted = false, path } 
 
   try {
     if (hosted && demoRoute && !owner) {
-      const demoPassword = process.env.CORA_DEMO_PASSWORD;
+      const demoPassword = process.env[`${credentials}_DEMO_PASSWORD`];
       if (!demoPassword && !ownerPassword) return response.writeHead(503).end("Demo access is disabled.");
-      if (!isAuthorized(request, "demo", demoPassword)) return requireSignIn(response, "Demo sign-in required.");
+      if (!isAuthorized(request, "demo", demoPassword)) return requireSignIn(response, "Demo sign-in required.", linaOnly);
     }
     if (usageRoute) {
       if (!ownerPassword) return response.writeHead(503).end("Owner access is disabled.");
-      if (!owner) return requireSignIn(response, "Owner sign-in required.");
+      if (!owner) return requireSignIn(response, "Owner sign-in required.", linaOnly);
       if (url === "/api/usage") {
         const upstream = await nuanceRequest("/usage");
         if (!upstream.ok) throw new Error(`Nuance usage request returned ${upstream.status}`);
@@ -168,12 +189,18 @@ export async function handleRequest(request, response, { hosted = false, path } 
     const file = FILES.get(url);
     if (method === "GET" && file) {
       const [filename, contentType] = file;
-      const body = await readFile(new URL(filename, import.meta.url));
+      let body = await readFile(new URL(filename, import.meta.url));
+      if (linaOnly && url === "/support") {
+        body = body.toString().replace(/^[^\S\r\n]*<a class="nav-link" href="\/">Cora demo<\/a>\r?\n/m, "");
+      }
       return response.writeHead(200, { "Content-Type": contentType }).end(body);
     }
     return response.writeHead(404).end("Page not found");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Request failed");
+    if (tokenRoute && error instanceof NuanceTokenError && [403, 429].includes(error.status)) {
+      return json(response, error.status, { code: error.code ?? "nuance_token_refused" });
+    }
     if (toolRoute) {
       return json(response, 502, { error: { message: "The data source is unavailable right now." } });
     }

@@ -37,6 +37,25 @@ function setStatus(message) {
   status.textContent = message;
 }
 
+function connectionErrorMessage(error) {
+  const messages = {
+    legal_blocked: "Nuance Live is unavailable in your region.",
+    legal_required: "Nuance denied access. Ask the API account owner to check account eligibility and agreements.",
+    api_not_open: "Nuance API access is unavailable for this account.",
+    organization_paused: "Nuance has paused this organization’s access.",
+    policy_curfew: "Nuance has temporarily paused access for this user.",
+    credits_spent: "Nuance credits are exhausted.",
+    concurrency_limit: "Another voice call is already active.",
+  };
+  if (Object.hasOwn(messages, error?.code)) return messages[error.code];
+  if (error?.status === 403) return error.code === "demo_origin_refused"
+    ? "This page’s address was refused. Open the demo directly and try again."
+    : "Nuance refused the voice session (403).";
+  if (error?.status === 401) return "Sign in to the demo before starting a call.";
+  if (error?.status === 429) return "Nuance is limiting new sessions. Try again later.";
+  return "Couldn’t connect. Please try again.";
+}
+
 async function runTool(call) {
   try {
     const response = await fetch(toolEndpoint, {
@@ -62,7 +81,13 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
     mediaDevices: { cameraEnabled: false },
     token: async () => {
       const response = await fetch(tokenEndpoint, { method: "POST" });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const { code } = await response.json().catch(() => ({}));
+        throw Object.assign(new Error("Could not get a session token"), {
+          status: response.status,
+          code: code ?? (response.status === 403 ? "demo_origin_refused" : undefined),
+        });
+      }
       return (await response.json()).token;
     },
   });
@@ -214,7 +239,7 @@ function setupConversation({ createNuanceConversation, MediaAccessError }) {
       if (!ended) {
         setStatus(error instanceof MediaAccessError
           ? `Allow microphone access to talk to ${personaName}.`
-          : "Couldn’t connect. Please try again.");
+          : connectionErrorMessage(error));
       }
     } finally {
       hangUp.disabled = false;
